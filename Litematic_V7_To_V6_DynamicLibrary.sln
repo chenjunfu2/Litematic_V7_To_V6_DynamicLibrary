@@ -48,6 +48,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Resources", "Resources", "{
 		clang-format.txt = clang-format.txt
 		cmake-build-unix.sh = cmake-build-unix.sh
 		CMakeLists.txt = CMakeLists.txt
+		Directory.Build.targets = Directory.Build.targets
 		LibraryDependencies.props = LibraryDependencies.props
 		README.md = README.md
 		sln-build-windows.bat = sln-build-windows.bat

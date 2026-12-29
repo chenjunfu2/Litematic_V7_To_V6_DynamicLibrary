@@ -1,13 +1,13 @@
 ﻿<Project>
   <ItemDefinitionGroup
-  Condition="'$(MSBuildProjectName)' == 'Litematic_V7_To_V6' and '$(RELEASE_VERSION_TAG)' != ''">
+  Condition="'$(MSBuildProjectName)' == 'Litematic_V7_To_V6_DynamicLibrary' and '$(RELEASE_VERSION_TAG)' != ''">
 	<ClCompile>
 		<PreprocessorDefinitions>L7T6_TOOL_VERSION=&quot;$(RELEASE_VERSION_TAG)&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	</ClCompile>
   </ItemDefinitionGroup>
   
   <ItemDefinitionGroup
-	Condition="'$(MSBuildProjectName)' == 'Litematic_V7_To_V6' and '$(RELEASE_COMMIT_HASH)' != ''">
+	Condition="'$(MSBuildProjectName)' == 'Litematic_V7_To_V6_DynamicLibrary' and '$(RELEASE_COMMIT_HASH)' != ''">
 	<ClCompile>
 		<PreprocessorDefinitions>L7T6_TOOL_COMMIT_HASH=&quot;$(RELEASE_COMMIT_HASH)&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	</ClCompile>
