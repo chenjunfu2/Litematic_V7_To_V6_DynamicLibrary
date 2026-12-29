@@ -10,10 +10,12 @@ void print(const std::format_string<Args...> fmt, Args&&... args)
 	fwrite(tmp.data(), sizeof(tmp.data()[0]), tmp.size(), stdout);
 }
 
+using MU82CTU8T = MUTF8_Tool<MUTF8_Char_Type, char16_t, char>;
+
 // 打印错误上下文：显示路径字符串，并用 ^ 指示错误位置
 void print_error_context(const NBT_Type::String::View &str, size_t pos)
 {
-	auto u8Str = MU8CV2CTU8(str);
+	auto u8Str = MU82CTU8T::MU8ToU8(str);
 	// 计算字符偏移量（UTF‑8 列位置）
 	size_t col = 0;   // 当前字符列索引
 	size_t idx = 0;   // 字节索引
@@ -128,7 +130,7 @@ void ParseTest(void)
 		NbtPath::PathInfo path;
 		try
 		{
-			print("Parse Path: {}\n", MU8CV2CTU8(it));
+			print("Parse Path: {}\n", MU82CTU8T::MU8ToU8(it));
 			path = NbtPath::PathParser(it);
 			print("Parse Success: {}\n\n", NbtPath::PathToString(path));
 		}
