@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.15)
 project(Litematic_V7_To_V6_DynamicLibrary)
 
 #全局 C++/C 标准
@@ -86,6 +86,13 @@ macro(set_release_static_link target)
         )
     endif()
 endmacro()
+
+#添加IPO/LTO优化
+include(CheckIPOSupported)
+check_ipo_supported(RESULT _ipo_ok LANGUAGES C CXX)
+if(_ipo_ok)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+endif()
 
 #全局头文件目录
 include_directories(

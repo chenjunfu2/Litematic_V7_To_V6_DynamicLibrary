@@ -1,5 +1,5 @@
-﻿#include "LitematicConversion.hpp"
-#include "NBT_Erase.hpp"
+﻿#include "conversion_core/LitematicConversion.h"
+#include "util/NBT_Erase.hpp"
 
 #include <stdexcept>
 #include <format>

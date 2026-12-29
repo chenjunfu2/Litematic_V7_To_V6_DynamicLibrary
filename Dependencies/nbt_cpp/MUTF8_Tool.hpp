@@ -16,8 +16,7 @@
 //必须放在外面，否则NTTP推导主类模板会失败，
 //导致此并不依赖主类模板的模板也推导失败
 
-/// @brief 用于存放MUTF8_Tool使用的，无法存在于类内的辅助类
-/// @note 用户不应直接使用此内容
+/// @brief 用于存放MUTF8_Tool使用的，无法存在于类内的辅助内容
 namespace MUTF8_Tool_Internal
 {
 	/// @brief 用于编译期构造静态字符串字面量为字符数组，作为模板参数，使得模板能接受字符串的辅助类
@@ -53,6 +52,111 @@ namespace MUTF8_Tool_Internal
 	{
 		return { ArrayData.data(), ArrayData.size() };
 	}
+
+	/// @brief 编译期判断两个字符数组（通常为字符串字面量）是否完全一致
+	/// @tparam N 第一个数组的长度
+	/// @tparam M 第二个数组的长度
+	/// @param[in] a 第一个数组
+	/// @param[in] b 第二个数组
+	/// @return 两数组长度相同且逐元素相等时返回 true，否则返回 false
+	/// @note 仅编译期求值
+	template<std::size_t N, std::size_t M>
+	consteval bool IsSame(const unsigned char(&a)[N], const unsigned char(&b)[M])
+	{
+		if (N != M)
+		{
+			return false;
+		}
+
+		for (size_t i = 0; i < N; ++i)
+		{
+			if (a[i] != b[i])
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// @brief 编译期判断两个 std::array 是否完全一致
+	/// @tparam T 元素类型
+	/// @tparam N 第一个数组的长度
+	/// @tparam M 第二个数组的长度
+	/// @param[in] a 第一个数组
+	/// @param[in] b 第二个数组
+	/// @return 两数组长度相同且逐元素相等时返回 true，否则返回 false
+	/// @note 仅编译期求值
+	template<typename T, std::size_t N, std::size_t M>
+	consteval bool IsSame(const std::array<T, N> &a, const std::array<T, M> &b)
+	{
+		if (N != M)
+		{
+			return false;
+		}
+
+		for (size_t i = 0; i < N; ++i)
+		{
+			if (a[i] != b[i])
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	///@cond
+	using UCARR = unsigned char[];
+	///@endcond
+
+	/// @brief 探测当前编译器下 char 字符串字面量中的 Unicode 转义是否大概率按 UTF-8 编码
+	/// @note 执行字符集由实现定义，标准不保证为 UTF-8，此常量用于“大概率”判断。
+	///       探测方法：将 "A\u00E9\u4E2D\U0001F600" 与其 UTF-8 预期字节序列逐字节比较；
+	///       若完全一致，则基本可认为本编译器的窄字符串字面量为 UTF-8 编码。
+	inline constexpr bool kLiteralIsUTF8 = IsSame(UCARR{ "A\u00E9\u4E2D\U0001F600" }, UCARR{ 0x41, 0xC3, 0xA9, 0xE4, 0xB8, 0xAD, 0xF0, 0x9F, 0x98, 0x80, 0x00 });
+
+	/// @brief 根据 MUTF-8 字符类型与源字符类型选择字符串类型
+	/// @tparam MU8T MUTF-8 字符类型
+	/// @tparam CharT 源字符串的字符类型
+	/// @tparam StringT 源字符串类型，当 MU8T 与 CharT 一致时作为结果类型
+	/// @note 当 MU8T 与 CharT 类型不同时，结果类型为 std::basic_string<MU8T>
+	template<typename MU8T, typename CharT, typename StringT>
+	struct MU8_String_Selector
+	{
+		using type = std::basic_string<MU8T>;///< 结果类型：MU8T 与 CharT 不同时为 basic_string<MU8T>
+	};
+
+	/// @brief MU8_String_Selector 的偏特化，当 MUTF-8 字符类型与源字符类型一致时选择源字符串类型
+	/// @tparam CharT 字符类型
+	/// @tparam StringT 源字符串类型
+	/// @note 当 MU8T 与 CharT 类型一致时启用，结果类型为 StringT
+	template<typename CharT, typename StringT>
+	struct MU8_String_Selector<CharT, CharT, StringT>
+	{
+		using type = StringT;///< 结果类型：MU8T 与 CharT 一致时为源字符串类型
+	};
+
+	/// @brief 根据 MUTF-8 字符类型与源字符类型选择字符串视图类型
+	/// @tparam MU8T MUTF-8 字符类型
+	/// @tparam CharT 源字符串视图的字符类型
+	/// @tparam StringViewT 源字符串视图类型，当 MU8T 与 CharT 一致时作为结果类型
+	/// @note 当 MU8T 与 CharT 类型不同时，结果类型为 std::basic_string_view<MU8T>
+	template<typename MU8T, typename CharT, typename StringViewT>
+	struct MU8_String_View_Selector
+	{
+		using type = std::basic_string_view<MU8T>;///< 结果类型：MU8T 与 CharT 不同时为 basic_string_view<MU8T>
+	};
+
+	/// @brief MU8_String_View_Selector 的偏特化，当 MUTF-8 字符类型与源字符类型一致时选择源字符串视图类型
+	/// @tparam CharT 字符类型
+	/// @tparam StringViewT 源字符串视图类型
+	/// @note 当 MU8T 与 CharT 类型一致时启用，结果类型为 StringViewT
+	template<typename CharT, typename StringViewT>
+	struct MU8_String_View_Selector<CharT, CharT, StringViewT>
+	{
+		using type = StringViewT;///< 结果类型：MU8T 与 CharT 一致时为源字符串类型
+	};
 }
 
 /// @brief 默认的M-UTF-8字符类型
@@ -88,7 +192,10 @@ public:
 		}
 		else
 		{
-			std::memcpy(pDst, pSrc, szCount * sizeof(char_type));
+			if (szCount != 0)
+			{
+				std::memcpy(pDst, pSrc, szCount * sizeof(char_type));
+			}
 			return pDst;
 		}
 	}
@@ -280,9 +387,9 @@ public:
 	using U8_T = U8T;
 
 	/// @brief 根据实际MU8T类型决定使用特化版的MUTF8字符串类型还是标准库字符串类型
-	using MU8_String = std::conditional_t<std::is_same_v<MU8T, MUTF8_Char_Type>, MUTF8_String, std::basic_string<MU8T>>;
+	using MU8_String = MUTF8_Tool_Internal::MU8_String_Selector<MU8T, MUTF8_Char_Type, MUTF8_String>::type;
 	/// @brief 根据实际MU8T类型决定使用特化版的MUTF8字符串视图类型还是标准库字符串视图类型
-	using MU8_String_View = std::conditional_t<std::is_same_v<MU8T, MUTF8_Char_Type>, MUTF8_String_View, std::basic_string_view<MU8T>>;
+	using MU8_String_View = MUTF8_Tool_Internal::MU8_String_View_Selector<MU8T, MUTF8_Char_Type, MUTF8_String_View>::type;
 
 private:
 	//来点魔法类，伪装成basic string，在插入的时候进行数据长度计数，忽略插入的数据，最后转换为size_t长度
@@ -319,7 +426,7 @@ private:
 			szCounter += 1;
 		}
 
-		constexpr const size_t &GetData(void) const noexcept
+		constexpr size_t GetData(void) const noexcept
 		{
 			return szCounter;
 		}
@@ -394,9 +501,14 @@ private:
 			szIndex += 1;
 		}
 
-		constexpr const ARRAY_TYPE &GetData(void) const noexcept
+		constexpr const ARRAY_TYPE &GetData(void) const & noexcept
 		{
 			return arrData;
+		}
+
+		constexpr ARRAY_TYPE &&GetData(void) && noexcept
+		{
+			return std::move(arrData);
 		}
 	};
 
@@ -418,9 +530,14 @@ private:
 			return *this;
 		}
 
-		constexpr const String &GetData(void) const noexcept
+		constexpr const String &GetData(void) const & noexcept
 		{
 			return *this;
+		}
+
+		constexpr String &&GetData(void) && noexcept
+		{
+			return std::move(*this);
 		}
 	};
 
@@ -1125,6 +1242,21 @@ public:
 		>();
 	}
 
+	/// @brief 通过UTF-16字符串字面量，直接获得编译期的M-UTF-8静态字符串数组
+	/// @tparam u16String UTF-16字符串字面量，用于构造MUTF8_Tool_Internal::StringLiteral
+	/// @return 一个由std::array存储的编译期静态字符串数组，可直接作为NTTP使用等
+	/// @note 此函数仅能在编译期使用，内部通过StaticString生成数组并直接返回其数据，
+	/// 由于返回值本身即为编译期常量对象，可用作非类型模板参数（NTTP）进行传递
+	template<MUTF8_Tool_Internal::StringLiteral u16String>
+	requires std::is_same_v<typename decltype(u16String)::value_type, U16T>//限定类型
+	static consteval auto U16ToMU8Raw(void)
+	{
+		constexpr size_t szStringLength = ContentLength(u16String);
+		constexpr size_t szNewLength = U16ToMU8Impl<FakeStringCounter<MU8T>>(u16String.data(), szStringLength).GetData();
+
+		return U16ToMU8Impl<StaticString<MU8T, szNewLength>>(u16String.data(), szStringLength).GetData();
+	}
+
 	//---------------------------------------------------------------------------------------------//
 
 	/// @brief 精确计算UTF-8转换到M-UTF-8所需的M-UTF-8字符串的长度
@@ -1179,11 +1311,26 @@ public:
 		constexpr size_t szStringLength = ContentLength(u8String);
 		constexpr size_t szNewLength = U8ToMU8Impl<FakeStringCounter<MU8T>>(u8String.data(), szStringLength).GetData();
 
-		return MUTF8_Tool_Internal::ToStringView<U8ToMU8Impl
+		return MUTF8_Tool_Internal::ToStringView
 		<
-			StaticString<MU8T, szNewLength>>(u8String.data(), szStringLength).GetData(),
+			U8ToMU8Impl<StaticString<MU8T, szNewLength>>(u8String.data(), szStringLength).GetData(),
 			MU8_String_View
 		>();
+	}
+
+	/// @brief 通过UTF-8字符串字面量，直接获得编译期的M-UTF-8静态字符串数组
+	/// @tparam u8String UTF-8字符串字面量，用于构造MUTF8_Tool_Internal::StringLiteral
+	/// @return 一个由std::array存储的编译期静态字符串数组，可直接作为NTTP使用等
+	/// @note 此函数仅能在编译期使用，内部通过StaticString生成数组并直接返回其数据，
+	/// 由于返回值本身即为编译期常量对象，可用作非类型模板参数（NTTP）进行传递
+	template<MUTF8_Tool_Internal::StringLiteral u8String>
+	requires std::is_same_v<typename decltype(u8String)::value_type, U8T>//限定类型
+	static consteval auto U8ToMU8Raw(void)
+	{
+		constexpr size_t szStringLength = ContentLength(u8String);
+		constexpr size_t szNewLength = U8ToMU8Impl<FakeStringCounter<MU8T>>(u8String.data(), szStringLength).GetData();
+
+		return U8ToMU8Impl<StaticString<MU8T, szNewLength>>(u8String.data(), szStringLength).GetData();
 	}
 
 	//---------------------------------------------------------------------------------------------//
@@ -1274,6 +1421,83 @@ public:
 	//---------------------------------------------------------------------------------------------//
 };
 
+//--------------------------------------------辅助文本运算符--------------------------------------------//
+
+/// @brief 编译期将字符串字面量转换为 MUTF-8 编码的定长数组
+/// @tparam S 字符串字面量（由编译器通过 CTAD 构造为 MUTF8_Tool_Internal::StringLiteral）
+/// @return std::array，长度为转换后 MUTF-8 字节数的精确值，不含末尾的 \0
+/// @note 仅可在编译期求值（consteval）。按字面量前缀分派：
+///       - u8"..."：按 UTF-8 转换
+///       - u"..." ：按 UTF-16 转换
+///       - "..."  ：按 UTF-8 转换，要求普通字面量编码为 UTF-8（MSVC 需 /utf-8），否则编译期报错
+///       - 其他前缀（U"..."、L"..."）不支持，编译期报错
+/// @note 返回值为 prvalue，如需长期保存请拷贝到变量；若需要静态存储的视图，请使用 operator""_mu8
+/// @warning MSVC 19.33（VS2022 17.3）之前的版本对类类型 NTTP 仅按字节判等，内容相同的 "..." 与 u8"..." 会错误地共用同一特化
+/// @code
+/// constexpr auto a = u8"中文"_mu8raw;
+/// @endcode
+template<MUTF8_Tool_Internal::StringLiteral S>
+consteval auto operator""_mu8raw(void)
+{
+	using CT = typename std::remove_cvref_t<decltype(S)>::Super::value_type;
+	if constexpr (std::same_as<CT, char16_t>)
+	{
+		return MUTF8_Tool<>::U16ToMU8Raw<S>();
+	}
+	else if constexpr (std::same_as<CT, char8_t>)
+	{
+		return MUTF8_Tool<>::U8ToMU8Raw<S>();
+	}
+	else if constexpr (std::same_as<CT, char>)
+	{
+		static_assert(MUTF8_Tool_Internal::kLiteralIsUTF8, "ordinary literal encoding is not UTF-8, compile with /utf-8 or use u8\"\" str");
+		return MUTF8_Tool<MUTF8_Char_Type, char16_t, char>::U8ToMU8Raw<S>();
+	}
+	else//constexpr
+	{
+		static_assert(false, "unsupported literal type");
+	}
+}
+
+/// @brief 编译期将字符串字面量转换为 MUTF-8 编码，并返回指向静态存储的字符串视图
+/// @tparam S 字符串字面量（由编译器通过 CTAD 构造为 MUTF8_Tool_Internal::StringLiteral）
+/// @return MUTF-8 字符串视图，不含末尾的\0；底层数据固化为模板参数对象（静态存储期），可安全地保存、存入容器或跨作用域使用，不会悬空
+/// @note 仅可在编译期求值（consteval）。按字面量前缀分派：
+///       - u8"..."：按 UTF-8 转换
+///       - u"..." ：按 UTF-16 转换
+///       - "..."  ：按 UTF-8 转换，要求普通字面量编码为 UTF-8（MSVC 需 /utf-8），否则编译期报错
+///       - 其他前缀（U"..."、L"..."）不支持，编译期报错
+/// @note 内容相同的字面量共享同一对象（[temp.param]）
+/// @warning MSVC 19.33（VS2022 17.3）之前的版本对类类型 NTTP 仅按字节判等，内容相同的 "..." 与 u8"..." 会错误地共用同一特化
+/// @code
+/// constexpr auto sv = u8"中文"_mu8;	// 可直接作为成员保存
+/// @endcode
+template<MUTF8_Tool_Internal::StringLiteral S>
+consteval auto operator""_mu8(void)
+{
+	using CT = typename std::remove_cvref_t<decltype(S)>::Super::value_type;
+	if constexpr (std::same_as<CT, char16_t>)
+	{
+		return MUTF8_Tool<>::U16ToMU8<S>();
+	}
+	else if constexpr (std::same_as<CT, char8_t>)
+	{
+		return MUTF8_Tool<>::U8ToMU8<S>();
+	}
+	else if constexpr (std::same_as<CT, char>)
+	{
+		static_assert(MUTF8_Tool_Internal::kLiteralIsUTF8, "ordinary literal encoding is not UTF-8, compile with /utf-8 or use u8\"\" str");
+		return MUTF8_Tool<MUTF8_Char_Type, char16_t, char>::U8ToMU8<S>();
+	}
+	else//constexpr
+	{
+		static_assert(false, "unsupported literal type");
+	}
+}
+
+//---------------------------------------------------------------------------------------------//
+
+
 //--------------------------------------------辅助调用宏--------------------------------------------//
 
 //动态转换
@@ -1301,17 +1525,29 @@ public:
 //静态转换
 //在mutf-8中，任何字符串结尾\0都会被映射成0xC0 0x80，且保证串中不包含\0，所以一定程度上可以和c-str（以\0结尾）兼容
 
-/// @brief UTF-16字符串字面量到M-UTF-8静态字符串数组的编译期转换宏
+/// @brief UTF-16字符串字面量到M-UTF-8静态字符串视图的编译期转换宏
 /// @param u16LiteralString UTF-16字符串字面量
-/// @return 编译期生成的std::array存储的静态字符串数组
+/// @return 编译期生成的std::array存储的静态字符串数组组固化后转化为的StringView（仅字符串视图，数据固化在全局常量区）
 /// @note 在M-UTF-8中，任何字符串结尾\\0都会被映射成0xC0 0x80，且保证串中不包含\\0，所以一定程度上可以和C字符串（以\\0结尾）兼容
 #define U16TOMU8STR(u16LiteralString) (MUTF8_Tool<>::U16ToMU8<u16LiteralString>())
 
-/// @brief UTF-8字符串字面量到M-UTF-8静态字符串数组的编译期转换宏
+/// @brief UTF-8字符串字面量到M-UTF-8静态字符串视图的编译期转换宏
 /// @param u8LiteralString UTF-8字符串字面量
-/// @return 编译期生成的std::array存储的静态字符串数组
+/// @return 编译期生成的std::array存储的静态字符串数组固化后转化为的StringView（仅字符串视图，数据固化在全局常量区）
 /// @note 在M-UTF-8中，任何字符串结尾\\0都会被映射成0xC0 0x80，且保证串中不包含\\0，所以一定程度上可以和C字符串（以\\0结尾）兼容
 #define U8TOMU8STR(u8LiteralString) (MUTF8_Tool<>::U8ToMU8<u8LiteralString>())
+
+/// @brief UTF-16字符串字面量到M-UTF-8静态字符串数组的编译期转换宏
+/// @param u16LiteralString UTF-16字符串字面量
+/// @return 编译期生成的std::array存储的静态字符串数组，可直接作为NTTP使用（裸字符串数组，持有指针引用等情况请注意固化，否则悬空）
+/// @note 在M-UTF-8中，任何字符串结尾\\0都会被映射成0xC0 0x80，且保证串中不包含\\0，所以一定程度上可以和C字符串（以\\0结尾）兼容
+#define U16TOMU8RAW(u16LiteralString) (MUTF8_Tool<>::U16ToMU8Raw<u16LiteralString>())
+
+/// @brief UTF-8字符串字面量到M-UTF-8静态字符串数组的编译期转换宏
+/// @param u8LiteralString UTF-8字符串字面量
+/// @return 编译期生成的std::array存储的静态字符串数组，可直接作为NTTP使用（裸字符串数组，持有指针引用等情况请注意固化，否则选课）
+/// @note 在M-UTF-8中，任何字符串结尾\\0都会被映射成0xC0 0x80，且保证串中不包含\\0，所以一定程度上可以和C字符串（以\\0结尾）兼容
+#define U8TOMU8RAW(u8LiteralString) (MUTF8_Tool<>::U8ToMU8Raw<u8LiteralString>())
 
 //---------------------------------------------------------------------------------------------//
 

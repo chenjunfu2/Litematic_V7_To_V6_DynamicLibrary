@@ -10,8 +10,6 @@
 #include <algorithm>
 #include <type_traits>
 
-#define MU8CV2CTU8(mu8String) MUTF8_Tool<MUTF8_Char_Type, char16_t, char>::MU8ToU8(mu8String)
-
 struct NbtPath
 {
 	NbtPath(void) = delete;
@@ -23,11 +21,11 @@ public:
 	public:
 		const size_t position;
 	public:
-		ParseError(const char *message, size_t _position):
+		ParseError(const char *message, size_t _position) :
 			std::runtime_error(std::format("{} at position {}", message, _position)), position(_position)
 		{}
 
-		ParseError(const std::string &message, size_t _position):
+		ParseError(const std::string &message, size_t _position) :
 			std::runtime_error(std::format("{} at position {}", message, _position)), position(_position)
 		{}
 	};
@@ -211,11 +209,13 @@ public:
 protected:
 	static size_t ParseNumber(const MUTF8_Char_Type *pBase, const NBT_Type::String::View &strNumber)
 	{
+		using MU82CTU8T = MUTF8_Tool<MUTF8_Char_Type, char16_t, char>;
+
 		size_t szRet = 0;
 		auto result = std::from_chars((const char *)strNumber.data(), (const char *)strNumber.data() + strNumber.size(), szRet);
 		if (result.ptr != (const char *)strNumber.data() + strNumber.size())
 		{
-			throw ParseError(std::format("Invalid number format: '{}'", MU8CV2CTU8(strNumber)), result.ptr - (const char *)pBase);
+			throw ParseError(std::format("Invalid number format: '{}'", MU82CTU8T::MU8ToU8(strNumber)), result.ptr - (const char *)pBase);
 		}
 
 		switch (result.ec)
@@ -224,9 +224,9 @@ protected:
 			return szRet;
 			break;
 		case std::errc::invalid_argument:
-			throw ParseError(std::format("Invalid number format: '{}'", MU8CV2CTU8(strNumber)), result.ptr - (const char *)pBase);
+			throw ParseError(std::format("Invalid number format: '{}'", MU82CTU8T::MU8ToU8(strNumber)), result.ptr - (const char *)pBase);
 		case std::errc::result_out_of_range:
-			throw ParseError(std::format("Number out of range: '{}'", MU8CV2CTU8(strNumber)), result.ptr - (const char *)pBase);
+			throw ParseError(std::format("Number out of range: '{}'", MU82CTU8T::MU8ToU8(strNumber)), result.ptr - (const char *)pBase);
 		default:
 			throw ParseError("", result.ptr - (const char *)pBase);
 			break;
@@ -331,7 +331,7 @@ protected:
 				throw ParseError(std::format("Invalid character '{}' in plain name", (char)stepName.strStep[szErrCharPos]), strPath.data() - pBase + szErrCharPos);
 			}
 		}
-		
+
 
 		//删除
 		strPath.remove_prefix(szEndPos);
@@ -582,7 +582,7 @@ protected:
 public:
 	template<typename KeyList_Type>
 	requires(std::is_same_v<typename KeyList_Type::value_type, Key_Type>)
-	void Insert(const KeyList_Type &path, Val_Type val)
+		void Insert(const KeyList_Type &path, Val_Type val)
 	{
 		if (path.empty())
 		{
@@ -646,7 +646,7 @@ public:
 			const std::string &prefix,
 			const std::string &indent,
 			const TrieNode &node
-		)
+			)
 		{
 			if (node.nodeValue.has_value())
 			{
@@ -937,7 +937,7 @@ public:
 
 	template<typename Array_Type>
 	requires(NBT_Type::IsArrayType_V<Array_Type>)
-	static void ArrayErase(Array_Type &tArray, const NbtPathTrieTree::WalkContext ctx)
+		static void ArrayErase(Array_Type &tArray, const NbtPathTrieTree::WalkContext ctx)
 	{
 		GeneralListErase<Array_Type>(tArray, ctx);
 	}
@@ -979,7 +979,7 @@ public:
 		return tt;
 	}
 
-	static void NbtParseToErase(NBT_Type::Compound &cpd, const NbtPathTrieTree& tt)
+	static void NbtParseToErase(NBT_Type::Compound &cpd, const NbtPathTrieTree &tt)
 	{
 		CompoundErase(cpd, tt.GetWalkContext());
 	}
@@ -1007,3 +1007,83 @@ public:
 	//}
 };
 
+/*
+# NBT 路径规则
+
+## 概述
+
+NBT 路径用于定位一个 NBT 结构中的某个（或某些）标签，支持在 **Compound** 中按名称访问，以及在 **List / Array** 中按索引访问。
+路径采用类似文件路径的语法，以 `/` 作为步分隔符，并通过双引号机制允许键名包含任意字符。
+
+---
+
+## 路径基本结构
+
+路径由若干 **步（step）** 组成，步之间以 `/` 分隔。
+
+- 每一步**只属于以下两者之一**：
+  - **名字步**：选取 Compound 中指定名称的子标签，或使用通配符匹配所有子标签。
+  - **索引步**：选取 List / Array 中指定索引（或索引范围）的元素。
+- 不允许将名字与索引合并为一步（如 `foo[0]`），必须分开为两步 `foo/[0]`。
+
+### 名字步
+
+名字步用于在 Compound 中定位子标签。有普通名字、引号名字和通配符三种形式：
+
+| 类型 | 语法 | 说明 |
+|------|------|------|
+| 普通名字   | 不包含 `/`、`[`、`]`、`"`、`\`、`*` 的非空字符序列 | 直接书写，无法表示特殊字符、空键名、通配或含转义的内容 |
+| 引号名字   | `"` 包裹的任意字符序列，内部支持转义              | 当键名包含 `/`、`[`、`]`、`"`、`\`、`*`，或是空字符串时，**必须**使用此形式 |
+| 通配符     | 单独的 `*`                                       | 匹配当前 Compound 中的**全部子标签**，后续路径会分别应用于每一个匹配的子标签；**只能作为一个完整步使用，不能与其它字符组合** |
+
+**重要约束**：
+- 引号名字**必须**以 `"` 开头并以 `"` 结尾，不允许中途出现未转义的双引号导致提前闭合，否则视为语法解析错误。
+- 普通名字内部**禁止**出现 `"`、`\` 或 `*`，解析时遇到这些字符（且未开启引号模式）即视为语法解析错误或导致名字异常提前终止。
+- 访问 Compound 内部元素时，**必须只能使用名字步**，否则造成运行时错误。
+
+**转义规则（仅引号名字内部生效）：**
+
+| 转义序列 | 实际字符 |
+|----------|----------|
+| `\"`     | `"`      |
+| `\\`     | `\`      |
+
+任何其他 `\X` 组合均为非法，解析器应报错。
+
+### 空键名
+
+空字符串键名**只能**通过引号名字 `""` 表示，不允许用连续分隔符 `//` 等隐式方式表达。
+
+### 索引步
+
+索引步用于在 List / Array 中选取元素。**只允许作为独立的步出现**，语法为：
+
+- `[I]` – 选取索引为 `I` 的单个元素（`I` 为非负整数）。
+- `[N..M]` – 选取索引从 `N` 到 `M` 的所有元素（闭区间，`N ≤ M`，均为非负整数）。
+- `[N..]` – 选取索引从 `N` 到列表末尾的所有元素（包含 `N`）。
+- `[..M]` – 选取索引从开头（`0`）到 `M` 的所有元素（闭区间，包含 `M`）。
+- `[]` – 选取列表中的**全部元素**（等价于 `[0..]` 或 `[..最后索引]`）。
+
+**重要约束**：
+- 索引步**不能**与名字步组合（如 `foo[0]` 非法，应写为 `foo/[0]`），否则视为语法解析错误。
+- 索引步**必须**以 `[` 开头并以 `]` 结尾，中间只能出现数值与至多一个 `..`，否则视为语法解析错误。
+- 访问 List / Array 内部元素时，**必须只能使用索引步**，否则造成运行时错误。
+
+---
+
+## 路径求值规则
+
+1. 从根标签开始，依次处理每个步。
+2. 若当前标签为 **Compound**：
+   - 若遇到**普通名字或引号名字**，根据名字获取子标签，进入该子标签。
+   - 若遇到**通配符 `*`**，选中当前 Compound 中的全部子标签，后续步骤将**分别应用于每一个子标签**（每个子标签独立走接下来的路径）。
+   - 若遇到索引步，则为错误（Compound 不可按索引访问）。
+3. 若当前标签为 **List 或 Array**：
+   - **若路径在此结束**（无下一步），则当前选中的是整个 List / Array 标签本身。
+   - **若路径未结束**，则下一步**必须**是索引步，否则报错（不允许直接跟名字步或通配符）。
+   - 遇到索引步时，按照索引步规则选出元素（单个或范围）。若选出多个元素，后续路径将**分别应用于每个匹配元素**。
+4. 若当前标签为基本类型（如 String、Int 等），则路径不应再有后续步，否则为错误（无法深入）。
+
+---
+
+*/

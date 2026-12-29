@@ -264,29 +264,44 @@ public:
 	//简化map查询
 
 	/// @brief 根据标签名获取对应的NBT值
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
 	/// @param sTagName 要查找的标签名
 	/// @return 标签名对应的值的引用
-	/// @note 如果标签不存在则抛出异常，具体请参考std::unordered_map关于at的说明
-	typename Compound::mapped_type &Get(const typename Compound::key_type &sTagName)
+	/// @note 如果标签不存在则抛出异常
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	typename Compound::mapped_type &Get(const K &sTagName)
 	{
-		return Compound::at(sTagName);
+		auto find = Compound::find(sTagName);//cpp26起at才有is_transparent重载，20使用find+异常替代
+		if (find == Compound::end())
+		{
+			throw std::out_of_range("invalid NBT_Compound::Get key");
+		}
+		return find->second;
 	}
 
 	/// @brief 根据标签名获取对应的NBT值（常量版本）
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
 	/// @param sTagName 要查找的标签名
 	/// @return 标签名对应的值的常量引用
-	/// @note 如果标签不存在则抛出异常，具体请参考std::unordered_map关于at的说明
-	const typename Compound::mapped_type &Get(const typename Compound::key_type &sTagName) const
+	/// @note 如果标签不存在则抛出异常
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	const typename Compound::mapped_type &Get(const K &sTagName) const
 	{
-		return Compound::at(sTagName);
+		auto find = Compound::find(sTagName);//cpp26起at才有is_transparent重载，20使用find+异常替代
+		if (find == Compound::end())
+		{
+			throw std::out_of_range("invalid NBT_Compound::Get key");
+		}
+		return find->second;
 	}
 
-
 	/// @brief 搜索标签是否存在
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
 	/// @param sTagName 要搜索的标签名
 	/// @return 如果找到，则返回指向标签名对应的值的指针，否则返回nullptr指针
 	/// @note 标签不存在时不会抛出异常，适用于检查性访问
-	typename Compound::mapped_type *Has(const typename Compound::key_type &sTagName) noexcept
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	typename Compound::mapped_type *Has(const K &sTagName) noexcept
 	{
 		auto find = Compound::find(sTagName);
 		return find == Compound::end()
@@ -295,10 +310,12 @@ public:
 	}
 
 	/// @brief 搜索标签是否存在（常量版本）
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
 	/// @param sTagName 要搜索的标签名
 	/// @return 如果找到，则返回指向标签名对应的值的常量指针，否则返回nullptr指针
 	/// @note 标签不存在时不会抛出异常，适用于检查性访问
-	const typename Compound::mapped_type *Has(const typename Compound::key_type &sTagName) const noexcept
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	const typename Compound::mapped_type *Has(const K &sTagName) const noexcept
 	{
 		auto find = Compound::find(sTagName);
 		return find == Compound::end()
@@ -310,7 +327,7 @@ public:
 	//使用完美转发，不丢失引用、右值信息
 
 	/// @brief 插入或替换键值对
-	/// @tparam K 标签名类型，必须可构造为key_type
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束，或可构造为key_type
 	/// @tparam V 标签值类型，必须可构造为mapped_type
 	/// @param sTagName 标签名
 	/// @param vTagVal 标签名对应的值
@@ -318,14 +335,15 @@ public:
 	/// @note 允许插入End类型的值，这样设计的目的在于允许处理过程出现特殊值，
 	/// 请确保输出前处理完毕所有End类型，否则通过NBT_Write输出时会忽略这些值并生成警告
 	template <typename K, typename V>
-	requires std::constructible_from<typename Compound::key_type, K &&> &&std::constructible_from<typename Compound::mapped_type, V &&>
+	requires (NBT_String_Helper::Is_NBT_String_Or_View<K> || std::constructible_from<typename Compound::key_type, K &&>) &&
+		std::constructible_from<typename Compound::mapped_type, V &&>
 	std::pair<typename Compound::iterator, bool> Put(K &&sTagName, V &&vTagVal)
 	{
 		return Compound::insert_or_assign(std::forward<K>(sTagName), std::forward<V>(vTagVal));
 	}
 
 	/// @brief 原位构造键值对
-	/// @tparam K 标签名类型，必须可构造为key_type
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束，或可构造为key_type
 	/// @tparam V 标签值类型，必须可构造为mapped_type
 	/// @param sTagName 标签名
 	/// @param vTagVal 标签名对应的值
@@ -333,16 +351,19 @@ public:
 	/// @note 允许插入End类型的值，这样设计的目的在于允许处理过程出现特殊值，
 	/// 请确保输出前处理完毕所有End类型，否则通过NBT_Write输出时会忽略这些值并生成警告
 	template <typename K, typename V>
-	requires std::constructible_from<typename Compound::key_type, K &&> &&std::constructible_from<typename Compound::mapped_type, V &&>
+	requires (NBT_String_Helper::Is_NBT_String_Or_View<K> || std::constructible_from<typename Compound::key_type, K &&>) &&
+		std::constructible_from<typename Compound::mapped_type, V &&>
 	std::pair<typename Compound::iterator, bool> TryPut(K &&sTagName, V &&vTagVal)
 	{
 		return Compound::try_emplace(std::forward<K>(sTagName), std::forward<V>(vTagVal));
 	}
 
 	/// @brief 删除指定标签
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
 	/// @param sTagName 要删除的标签名
 	/// @return 是否成功删除（标签存在且被删除返回true，否则返回false）
-	bool Remove(const typename Compound::key_type &sTagName)
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	bool Remove(const K &sTagName)
 	{
 		return Compound::erase(sTagName) != 0;//返回1即为成功，否则为0，标准库：返回值为删除的元素数（0 或 1）。
 	}
@@ -371,10 +392,11 @@ public:
 	/// @brief 合并另一个NBT_Compound的内容（拷贝）
 	/// @param _Copy 要合并的源对象
 	/// @note 将源对象的所有键值对合并到当前对象，重复的键不会被覆盖，
-	/// 具体行为请参考std::unordered_map对于merge的说明
+	/// 具体行为请参考std::unordered_map对于insert的说明
 	void Merge(const NBT_Compound &_Copy)
 	{
-		Compound::merge(_Copy);
+		Compound::reserve(Compound::size() + _Copy.size());
+		Compound::insert(_Copy.begin(), _Copy.end());
 	}
 
 	/// @brief 合并另一个NBT_Compound的内容（移动）
@@ -383,13 +405,16 @@ public:
 	/// 具体行为请参考std::unordered_map关于merge的说明
 	void Merge(NBT_Compound &&_Move)
 	{
+		Compound::reserve(Compound::size() + _Move.size());
 		Compound::merge(std::move(_Move));
 	}
 
 	/// @brief 检查是否包含指定标签
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
 	/// @param sTagName 要检查的标签名
 	/// @return 如果包含指定标签返回true，否则返回false
-	bool Contains(const typename Compound::key_type &sTagName) const noexcept
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	bool Contains(const K &sTagName) const noexcept
 	{
 		return Compound::contains(sTagName);
 	}
@@ -405,6 +430,47 @@ public:
 		return std::find_if(Compound::begin(), Compound::end(), pred) != Compound::end();
 	}
 
+	/// @brief 从容器中提取指定位置的节点
+	/// @param position 指向要提取元素的常量迭代器
+	/// @return 拥有被提取节点所有权的节点句柄（node_type）
+	/// @note 节点被提取后从容器中移除，但其内存不被释放。
+	/// 可用于修改键后重新插入，无需任何拷贝或移动。
+	/// @warning 若 position == end()，行为未定义。
+	Node_Type Extract(Const_Iterator position)
+	{
+		return Compound::extract(position);
+	}
+
+	/// @brief 从容器中提取指定键的节点（透明查找）
+	/// @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
+	/// @param sKey 要提取的键
+	/// @return 拥有被提取节点所有权的节点句柄；若键不存在，返回空的 node_type
+	/// @note 通过透明 find 定位后再提取，避免临时 key_type 构造。
+	/// 节点被提取后从容器中移除，但其内存不被释放。
+	template <NBT_String_Helper::Is_NBT_String_Or_View K>
+	Node_Type Extract(const K &sKey)
+	{
+		auto it = Compound::find(sKey);
+		if (it == Compound::end())
+		{
+			return Node_Type{};
+		}
+		return Compound::extract(it);
+	}
+
+	/// @brief 将节点句柄插入容器
+	/// @param nh 要插入的节点句柄（右值引用，所有权被转移）
+	/// @return insert_return_type：
+	/// - 插入成功：inserted 为 true，position 指向新元素，node 为空
+	/// - 键冲突：inserted 为 false，position 指向已存在的元素，node 退回原句柄
+	/// - nh 为空：inserted 为 false，position 为 end()，node 为空
+	/// @note 若插入失败，nh 的所有权通过返回值的 node 成员退回，可据此决定丢弃或改键重试。
+	/// 分配器必须与目标容器一致，否则行为未定义。
+	Insert_Return_Type Insert(Node_Type &&nh)
+	{
+		return Compound::insert(std::move(nh));
+	}
+
 
 //针对每种类型生成一个方便的函数
 //通过宏定义批量生成
@@ -415,11 +481,13 @@ public:
 #define TYPE_GET_FUNC(type)\
 /**
  @brief 检查是否包含指定标签名的 type 类型数据
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
  @param sTagName 要检查的标签名
  @return 如果包含指定标签名，且对应的值的类型匹配，则返回true，否则返回false
  @note 同时检查标签存在性和值类型
  */\
-bool Contains##type(const typename Compound::key_type &sTagName) const\
+template <NBT_String_Helper::Is_NBT_String_Or_View K>\
+bool Contains##type(const K &sTagName) const noexcept\
 {\
 	auto *p = Has(sTagName);\
 	return p != nullptr && p->Is##type();\
@@ -427,35 +495,39 @@ bool Contains##type(const typename Compound::key_type &sTagName) const\
 \
 /**
  @brief 获取指定标签名的 type 类型数据（常量版本）
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
  @param sTagName 标签名
  @return type 类型数据的常量引用
- @note 如果标签不存在或类型不匹配则抛出异常，
- 具体请参考std::unordered_map关于at的说明与std::get的说明
+ @note 如果标签不存在或类型不匹配则抛出异常
  */\
-const typename NBT_Type::type &Get##type(const typename Compound::key_type & sTagName) const\
+template <NBT_String_Helper::Is_NBT_String_Or_View K>\
+const typename NBT_Type::type &Get##type(const K & sTagName) const\
 {\
-	return Compound::at(sTagName).Get##type();\
+	return Get(sTagName).Get##type();\
 }\
 \
 /**
  @brief 获取指定标签名的 type 类型数据
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
  @param sTagName 标签名
  @return type 类型数据的引用
- @note 如果标签不存在或类型不匹配则抛出异常，
- 具体请参考std::unordered_map关于at的说明与std::get的说明
+ @note 如果标签不存在或类型不匹配则抛出异常
  */\
-typename NBT_Type::type &Get##type(const typename Compound::key_type & sTagName)\
+template <NBT_String_Helper::Is_NBT_String_Or_View K>\
+typename NBT_Type::type &Get##type(const K & sTagName)\
 {\
-	return Compound::at(sTagName).Get##type();\
+	return Get(sTagName).Get##type();\
 }\
 \
 /**
  @brief 安全检查并获取指定标签名的 type 类型数据（常量版本）
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
  @param sTagName 标签名
  @return 如果存在且对应值的类型为 type 则返回指向数据的常量指针，否则返回nullptr
  @note 标签不存在或类型不为 type 时不会抛出异常，适用于检查性访问
  */\
-const typename NBT_Type::type *Has##type(const typename Compound::key_type & sTagName) const noexcept\
+template <NBT_String_Helper::Is_NBT_String_Or_View K>\
+const typename NBT_Type::type *Has##type(const K & sTagName) const noexcept\
 {\
 	auto *p = Has(sTagName);\
 	return p != nullptr\
@@ -465,11 +537,13 @@ const typename NBT_Type::type *Has##type(const typename Compound::key_type & sTa
 \
 /**
  @brief 安全检查并获取指定标签名的 type 类型数据
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束
  @param sTagName 标签名
  @return 如果存在且对应值的类型为 type 则返回指向数据的指针，否则返回nullptr
  @note 标签不存在或类型不为 type 时不会抛出异常，适用于检查性访问
  */\
-typename NBT_Type::type *Has##type(const typename Compound::key_type & sTagName) noexcept\
+template <NBT_String_Helper::Is_NBT_String_Or_View K>\
+typename NBT_Type::type *Has##type(const K & sTagName) noexcept\
 {\
 	auto *p = Has(sTagName);\
 	return p != nullptr\
@@ -479,7 +553,7 @@ typename NBT_Type::type *Has##type(const typename Compound::key_type & sTagName)
 
 	/// @name 针对每种类型提供一个方便使用的函数，由宏批量生成
 	/// @brief 具体作用说明：
-	/// - Get开头+类型名的函数：直接获取指定标签名且对应类型的引用，异常由std::unordered_map的at与std::get具体实现决定
+	/// - Get开头+类型名的函数：直接获取指定标签名且对应类型的引用，部分函数可能在特定情况下抛出异常
 	/// - Has开头 + 类型名的函数：判断指定标签名是否存在，且标签名对应的类型是否是指定类型，都符合则返回对应指针，否则返回nullptr指针
 	/// @{
 
@@ -507,7 +581,7 @@ typename NBT_Type::type *Has##type(const typename Compound::key_type & sTagName)
 #define TYPE_PUT_FUNC(type)\
 /**
  @brief 插入或替换 type 类型的键值对（拷贝）
- @tparam K 标签名类型，必须可构造为key_type
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束，或可构造为key_type
  @param sTagName 标签名
  @param vTagVal 要插入的 type 类型值
  @return 包含迭代器和bool值的pair，迭代器指向插入或替换的元素，bool值为true则执行了插入，否则执行了替换
@@ -515,7 +589,7 @@ typename NBT_Type::type *Has##type(const typename Compound::key_type & sTagName)
  请确保输出前处理完毕所有End类型，否则通过NBT_Write输出时会忽略这些值并生成警告
  */\
 template <typename K>\
-requires std::constructible_from<typename Compound::key_type, K &&>\
+requires NBT_String_Helper::Is_NBT_String_Or_View<K> || std::constructible_from<typename Compound::key_type, K &&>\
 std::pair<typename Compound::iterator, bool> Put##type(K &&sTagName, const typename NBT_Type::type &vTagVal)\
 {\
 	return Put(std::forward<K>(sTagName), vTagVal);\
@@ -523,7 +597,7 @@ std::pair<typename Compound::iterator, bool> Put##type(K &&sTagName, const typen
 \
 /**
  @brief 插入或替换 type 类型的键值对（移动）
- @tparam K 标签名类型，必须可构造为key_type
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束，或可构造为key_type
  @param sTagName 标签名
  @param vTagVal 要插入的 type 类型值
  @return 包含迭代器和bool值的pair，迭代器指向插入或替换的元素，bool值为true则执行了插入，否则执行了替换
@@ -531,7 +605,7 @@ std::pair<typename Compound::iterator, bool> Put##type(K &&sTagName, const typen
  请确保输出前处理完毕所有End类型，否则通过NBT_Write输出时会忽略这些值并生成警告
  */\
 template <typename K>\
-requires std::constructible_from<typename Compound::key_type, K &&>\
+requires NBT_String_Helper::Is_NBT_String_Or_View<K> || std::constructible_from<typename Compound::key_type, K &&>\
 std::pair<typename Compound::iterator, bool> Put##type(K &&sTagName, typename NBT_Type::type &&vTagVal)\
 {\
 	return Put(std::forward<K>(sTagName), std::move(vTagVal));\
@@ -539,7 +613,7 @@ std::pair<typename Compound::iterator, bool> Put##type(K &&sTagName, typename NB
 \
  /**
  @brief 尝试插入 type 类型的键值对（拷贝）
- @tparam K 标签名类型，必须可构造为key_type
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束，或可构造为key_type
  @param sTagName 标签名
  @param vTagVal 要插入的 type 类型值
  @return 包含迭代器和bool值的pair，迭代器指向插入或替换的元素，bool值为true则执行了插入，否则键已存在，不会进行拷贝或移动
@@ -547,7 +621,7 @@ std::pair<typename Compound::iterator, bool> Put##type(K &&sTagName, typename NB
  请确保输出前处理完毕所有End类型，否则通过NBT_Write输出时会忽略这些值并生成警告
  */\
 template <typename K>\
-requires std::constructible_from<typename Compound::key_type, K &&>\
+requires NBT_String_Helper::Is_NBT_String_Or_View<K> || std::constructible_from<typename Compound::key_type, K &&>\
 std::pair<typename Compound::iterator, bool> TryPut##type(K &&sTagName, const typename NBT_Type::type &vTagVal)\
 {\
 	return TryPut(std::forward<K>(sTagName), vTagVal);\
@@ -555,7 +629,7 @@ std::pair<typename Compound::iterator, bool> TryPut##type(K &&sTagName, const ty
 \
 /**
  @brief 尝试插入 type 类型的键值对（移动）
- @tparam K 标签名类型，必须可构造为key_type
+ @tparam K 标签名类型，必须满足Is_NBT_String_Or_View约束，或可构造为key_type
  @param sTagName 标签名
  @param vTagVal 要插入的 type 类型值
  @return 包含迭代器和bool值的pair，迭代器指向插入或替换的元素，bool值为true则执行了插入，否则键已存在，不会进行拷贝或移动
@@ -563,7 +637,7 @@ std::pair<typename Compound::iterator, bool> TryPut##type(K &&sTagName, const ty
  请确保输出前处理完毕所有End类型，否则通过NBT_Write输出时会忽略这些值并生成警告
  */\
 template <typename K>\
-requires std::constructible_from<typename Compound::key_type, K &&>\
+requires NBT_String_Helper::Is_NBT_String_Or_View<K> || std::constructible_from<typename Compound::key_type, K &&>\
 std::pair<typename Compound::iterator, bool> TryPut##type(K &&sTagName, typename NBT_Type::type &&vTagVal)\
 {\
 	return TryPut(std::forward<K>(sTagName), std::move(vTagVal));\

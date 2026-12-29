@@ -1,14 +1,9 @@
-﻿#pragma once
+﻿#include "LitematicConversion.h"
 
 #include "RegionConversion.hpp"
 
-#include <string>
-
-#define V6_MINECRAFT_DATA_VERSION_END 3700//1.20.4->3700 检测值，至少大于此版本识别为v7
-#define V6_MINECRAFT_DATA_VERSION_SAFE 3463//1.20->3463 写一个安全的值，以确保不要导致无法触发投影映射
-#define NUM_TO_STR(x) #x
-#define V6_LITEMATIC_VERSION 6
-#define V6_LITEMATIC_SUBVERSION 1
+#define STR_I(x) #x
+#define NUM_TO_STR(x) STR_I(x)
 
 bool ConvertLitematicData_V7_To_V6(NBT_Type::Compound &cpdV7Input, NBT_Type::Compound &cpdV6Output, std::string &strErrorMessage)
 {
@@ -20,7 +15,7 @@ bool ConvertLitematicData_V7_To_V6(NBT_Type::Compound &cpdV7Input, NBT_Type::Com
 			"Root node is ambiguous! (expect exactly one)";
 		return false;
 	}
-	
+
 	//必须要是Compound
 	auto *pRoot = cpdV7Input.begin()->second.GetIfCompound();
 	const auto &strRootName = cpdV7Input.begin()->first;
@@ -47,15 +42,11 @@ bool ConvertLitematicData_V7_To_V6(NBT_Type::Compound &cpdV7Input, NBT_Type::Com
 	}
 
 	//基础数据
-	auto *pMetadata = cpdV7DataRoot.HasCompound(MU8STR("Metadata"));
-	if (pMetadata == NULL)
+	if (!TryMove(cpdV7DataRoot, cpdV6DataRoot, MU8STR("Metadata")))//直接转移所有权，消除拷贝
 	{
 		strErrorMessage = "Metadata not found!";
 		return false;
 	}
-
-	//直接转移所有权，消除拷贝
-	cpdV6DataRoot.PutCompound(MU8STR("Metadata"), std::move(*pMetadata));
 
 	//设置基础版本信息
 	cpdV6DataRoot.PutInt(MU8STR("MinecraftDataVersion"), V6_MINECRAFT_DATA_VERSION_SAFE);
@@ -76,13 +67,45 @@ bool ConvertLitematicData_V7_To_V6(NBT_Type::Compound &cpdV7Input, NBT_Type::Com
 	//遍历选区
 	for (auto &[sV7RegionName, nodeV7RegionData] : *pRegions)
 	{
-		auto &cpdNewV6RegionData = cpdV6Regions.PutCompound(sV7RegionName, {}).first->second.GetCompound();
-		if (!ProcessRegion(GetCompound(nodeV7RegionData), cpdNewV6RegionData, *pMinecraftDataVersion))
+		if (!nodeV7RegionData.IsCompound())
 		{
-			strErrorMessage = "ProcessRegion fail!";
+			strErrorMessage = std::format("ProcessRegion [{}] fail: Region not Compound!", sV7RegionName.ToCharTypeUTF8());
+			return false;
+		}
+
+		auto &cpdNewV6RegionData = cpdV6Regions.PutCompound(sV7RegionName, {}).first->second.GetCompound();
+		if (!ProcessRegion(nodeV7RegionData.GetCompound(), cpdNewV6RegionData, *pMinecraftDataVersion, strErrorMessage))
+		{
+			strErrorMessage = std::format("ProcessRegion [{}] fail: {}", sV7RegionName.ToCharTypeUTF8(), strErrorMessage);
 			return false;
 		}
 	}
 
 	return true;
+}
+
+
+#ifndef L7T6_TOOL_VERSION
+#define L7T6_TOOL_VERSION "dev-local"
+#endif
+
+#ifndef L7T6_TOOL_COMMIT_HASH
+#define L7T6_TOOL_COMMIT_HASH "unknown"
+#endif
+
+#define L7T6_TOOL_VERSION_INFO (L7T6_TOOL_VERSION "-" L7T6_TOOL_COMMIT_HASH)
+
+std::string_view GetToolVersion(void) noexcept
+{
+	return std::string_view{ L7T6_TOOL_VERSION, sizeof(L7T6_TOOL_VERSION) - sizeof("") };
+}
+
+std::string_view GetToolCommitHash(void) noexcept
+{
+	return std::string_view{ L7T6_TOOL_COMMIT_HASH, sizeof(L7T6_TOOL_COMMIT_HASH) - sizeof("") };
+}
+
+std::string_view GetToolVersionInfo(void) noexcept
+{
+	return std::string_view{ L7T6_TOOL_VERSION_INFO, sizeof(L7T6_TOOL_VERSION_INFO) - sizeof("") };
 }

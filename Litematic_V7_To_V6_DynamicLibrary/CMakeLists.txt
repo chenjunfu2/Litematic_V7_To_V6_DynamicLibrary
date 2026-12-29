@@ -1,14 +1,30 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.15)
 project(Litematic_V7_To_V6_DynamicLibrary LANGUAGES CXX)
 
 add_library(Litematic_V7_To_V6_DynamicLibrary SHARED
-    $<$<PLATFORM_ID:Windows>:dllmain.cpp>
+    $<$<PLATFORM_ID:Windows>:platform/dllmain.cpp>
     JNI_Exports.cpp
+    conversion_core/LitematicConversion.cpp
 )
 
 if(WIN32)
     set_target_properties(Litematic_V7_To_V6_DynamicLibrary PROPERTIES
         PREFIX ""
+    )
+endif()
+
+set(RELEASE_VERSION_TAG "" CACHE STRING "Embedded tool version; empty omits the macro")
+set(RELEASE_COMMIT_HASH "" CACHE STRING "Embedded commit hash; empty omits the macro")
+
+if(NOT "${RELEASE_VERSION_TAG}" STREQUAL "")
+    target_compile_definitions(Litematic_V7_To_V6 PRIVATE
+        L7T6_TOOL_VERSION="${RELEASE_VERSION_TAG}"
+    )
+endif()
+
+if(NOT "${RELEASE_COMMIT_HASH}" STREQUAL "")
+    target_compile_definitions(Litematic_V7_To_V6 PRIVATE
+        L7T6_TOOL_COMMIT_HASH="${RELEASE_COMMIT_HASH}"
     )
 endif()
 
@@ -38,3 +54,5 @@ target_link_libraries(${PROJECT_NAME}
     PRIVATE
         ${JAVA_JVM_LIBRARY}
 )
+
+install(TARGETS Litematic_V7_To_V6 RUNTIME DESTINATION .)

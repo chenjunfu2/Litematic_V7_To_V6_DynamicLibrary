@@ -2,17 +2,27 @@ name: C/C++ CI
 
 on:
   workflow_dispatch:
+    inputs:
+      artifacts_run_id:
+        description: 'Reuse artifact via Run ID to skip build and test release only'
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
-  # push:
-  #   branches: [ "master" ]
-  # pull_request:
-  #   branches: [ "master" ]
+      - 'CI-TEST*'
+#   push:
+#     branches: [ "master" ]
+#   pull_request:
+#     branches: [ "master" ]
 
 jobs:
   build:
+    if: inputs.artifacts_run_id == ''
     runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+      RELEASE_COMMIT_HASH: ${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,7 +58,7 @@ jobs:
           - os: macos
             target: native
             arch: x64
-            runner: macos-latest
+            runner: macos-26-intel
 
     steps:
       - uses: actions/checkout@v6
@@ -89,45 +99,75 @@ jobs:
         run: sln-build-windows.bat ${{ matrix.arch }}
         shell: cmd
 
-      # Build Linux: GCC
-      - name: Build (Linux)
+      # Build Linux: GCC default -> Clang fallback
+      - name: Build (Linux, GCC)
+        id: linux_primary
         if: runner.os == 'Linux' && matrix.target == 'native'
+        continue-on-error: true
         run: |
-          chmod +x cmake-build-linux.sh
-          ./cmake-build-linux.sh ${{ matrix.arch }}
+          chmod +x cmake-build-unix.sh
+          ./cmake-build-unix.sh ${{ matrix.os }} ${{ matrix.arch }}
         shell: bash
 
-      # Build macOS: Clang
-      - name: Build (macOS)
+      - name: Setup Clang (Linux fallback)
+        if: steps.linux_primary.outcome == 'failure'
+        uses: aminya/setup-cpp@v1
+        with:
+          compiler: llvm
+
+      - name: Build (Linux, Clang fallback)
+        if: steps.linux_primary.outcome == 'failure'
+        env: { CLEAN: 1 }
+        run: |
+          echo "::warning::GCC build failed on ${{ matrix.os }}-${{ matrix.arch }}, falling back to $CXX"
+          chmod +x cmake-build-unix.sh
+          ./cmake-build-unix.sh ${{ matrix.os }} ${{ matrix.arch }}
+        shell: bash
+
+      # Build macOS: Clang default -> GCC fallback
+      - name: Build (macOS, Clang)
+        id: mac_primary
         if: runner.os == 'macOS' && matrix.target == 'native'
+        continue-on-error: true
         run: |
-          chmod +x cmake-build-macos.sh
-          if [[ "${{ matrix.arch }}" == "x64" ]]; then
-            arch -x86_64 ./cmake-build-macos.sh ${{ matrix.arch }}
-          else
-            ./cmake-build-macos.sh ${{ matrix.arch }}
-          fi
+          chmod +x cmake-build-unix.sh
+          ./cmake-build-unix.sh ${{ matrix.os }} ${{ matrix.arch }}
         shell: bash
 
-      # Build Android: Linux Android NDK
+      - name: Setup GCC (macOS fallback)
+        if: steps.mac_primary.outcome == 'failure'
+        uses: aminya/setup-cpp@v1
+        with:
+          compiler: gcc-15
+
+      - name: Build (macOS, GCC fallback)
+        if: steps.mac_primary.outcome == 'failure'
+        env: { CLEAN: 1 }
+        run: |
+          echo "::warning::Clang build failed on ${{ matrix.os }}-${{ matrix.arch }}, falling back to $CXX"
+          chmod +x cmake-build-unix.sh
+          ./cmake-build-unix.sh ${{ matrix.os }} ${{ matrix.arch }}
+        shell: bash
+
+      # Build Android: Linux Android NDK Clang Only
       - name: Build for Android
         if: runner.os == 'Linux' && matrix.target == 'android'
         run: |
-          chmod +x cmake-build-android.sh
-          ./cmake-build-android.sh ${{ matrix.arch }}
+          chmod +x cmake-build-unix.sh
+          ./cmake-build-unix.sh android ${{ matrix.arch }}
         shell: bash
 
-      # List Unix
-      - name: List Dir (Unix)
-        if: runner.os != 'Windows'
-        run: find . -type f -o -type d | sort
+#      # List Unix
+#      - name: List Dir (Unix)
+#        if: runner.os != 'Windows'
+#        run: find . -type f -o -type d | sort
 
-      # List Windows
-      - name: List Dir (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          (Get-ChildItem -Recurse -File).FullName | Sort-Object
-        shell: pwsh
+#      # List Windows
+#      - name: List Dir (Windows)
+#        if: runner.os == 'Windows'
+#        run: |
+#          (Get-ChildItem -Recurse -File).FullName | Sort-Object
+#        shell: pwsh
 
       # Upload build artifacts
       - name: Upload artifacts
@@ -139,22 +179,58 @@ jobs:
 
   release:
    needs: build
-   if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+   if: >-
+     !cancelled() &&
+     (needs.build.result == 'success' || needs.build.result == 'skipped') &&
+     ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || inputs.artifacts_run_id != '')
    runs-on: ubuntu-latest
    permissions:
      contents: write
+     actions: read
    steps:
      - name: Download all artifacts
+       if: inputs.artifacts_run_id == ''
        uses: actions/download-artifact@v4
        with:
          path: release-assets
          pattern: "*"
          merge-multiple: true
 
+     - name: Download all artifacts (test mode)
+       if: inputs.artifacts_run_id != ''
+       uses: actions/download-artifact@v4
+       with:
+         path: release-assets
+         pattern: "*"
+         merge-multiple: true
+         run-id: ${{ inputs.artifacts_run_id }}
+         github-token: ${{ github.token }}
+
      - name: List contents of release-assets
        run: |
          cd release-assets/
          find . -type f -o -type d | sort
+       shell: bash
+
+     - name: Generate SHA256SUMS
+       run: |
+         cd release-assets/
+         find . -mindepth 2 -type f -printf '%P\0' \
+           | LC_ALL=C sort -z \
+           | xargs -0 -r sha256sum > ../SHA256SUMS
+         cat ../SHA256SUMS
+         [ -s ../SHA256SUMS ] || { echo "::error::No files to hash"; exit 1; }
+       shell: bash
+
+     - name: Restore executable bits
+       run: |
+         cd release-assets/
+         find . -mindepth 2 -type f -print0 |
+         while IFS= read -r -d '' f; do
+           case "$(file -b "$f")" in
+             *ELF*executable*|*Mach-O*executable*|*"shell script"*) chmod +x "$f" ;;
+           esac
+         done
        shell: bash
 
      - name: Zip each platform folder
@@ -173,10 +249,22 @@ jobs:
        shell: bash
 
      - name: Upload to Release
+       if: inputs.artifacts_run_id == ''
        uses: softprops/action-gh-release@v3
        with:
          tag_name: ${{ github.ref_name }}
          name: ${{ github.event.repository.name }} ${{ github.ref_name }}
-         files: release-assets/*.zip
+         files: |
+           release-assets/*.zip
+           SHA256SUMS
        env:
          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+     - name: Upload release preview (test mode)
+       if: inputs.artifacts_run_id != ''
+       uses: actions/upload-artifact@v6
+       with:
+         name: release-preview
+         path: |
+           release-assets/*.zip
+           SHA256SUMS
