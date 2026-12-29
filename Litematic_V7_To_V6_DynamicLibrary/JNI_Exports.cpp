@@ -228,7 +228,7 @@ public:
 	JNIDirectBufferOutputStream(const JNIDirectBufferOutputStream &) = delete;
 	JNIDirectBufferOutputStream(JNIDirectBufferOutputStream &&) = default;
 	JNIDirectBufferOutputStream &operator=(const JNIDirectBufferOutputStream &) = delete;
-	JNIDirectBufferOutputStream &operator=(JNIDirectBufferOutputStream &&) = default;
+	JNIDirectBufferOutputStream &operator=(JNIDirectBufferOutputStream &&) = delete;
 
 	~JNIDirectBufferOutputStream(void) = default;
 

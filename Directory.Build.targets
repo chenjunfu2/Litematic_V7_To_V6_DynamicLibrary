@@ -15,7 +15,7 @@
 
   <Target Name="CopyToArtifactDir"
 		  AfterTargets="Build"
-		  Condition="'$(ArtifactDir)' != '' and '$(ConfigurationType)' == 'Application'">
+		  Condition="'$(ArtifactDir)' != '' and '$(ConfigurationType)' == 'DynamicLibrary'">
 	<MakeDir Directories="$(ArtifactDir)" />
 	<Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ArtifactDir)" SkipUnchangedFiles="true" />
   </Target>
