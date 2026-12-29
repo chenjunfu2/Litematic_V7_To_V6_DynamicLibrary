@@ -17,13 +17,13 @@ set(RELEASE_VERSION_TAG "" CACHE STRING "Embedded tool version; empty omits the 
 set(RELEASE_COMMIT_HASH "" CACHE STRING "Embedded commit hash; empty omits the macro")
 
 if(NOT "${RELEASE_VERSION_TAG}" STREQUAL "")
-    target_compile_definitions(Litematic_V7_To_V6 PRIVATE
+    target_compile_definitions(Litematic_V7_To_V6_DynamicLibrary PRIVATE
         L7T6_TOOL_VERSION="${RELEASE_VERSION_TAG}"
     )
 endif()
 
 if(NOT "${RELEASE_COMMIT_HASH}" STREQUAL "")
-    target_compile_definitions(Litematic_V7_To_V6 PRIVATE
+    target_compile_definitions(Litematic_V7_To_V6_DynamicLibrary PRIVATE
         L7T6_TOOL_COMMIT_HASH="${RELEASE_COMMIT_HASH}"
     )
 endif()

@@ -49,10 +49,10 @@ if not defined DEVENV (
 )
 echo Upgrading solution with "%DEVENV%"
 
-"%DEVENV%" Litematic_V7_To_V6.sln /Upgrade
+"%DEVENV%" Litematic_V7_To_V6_DynamicLibrary.sln /Upgrade
 del /Q UpgradeLog*.htm 2>nul
 
-"%MSBUILD%" Litematic_V7_To_V6.sln /p:Configuration=Release /p:Platform=%PLATFORM% /m ^
+"%MSBUILD%" Litematic_V7_To_V6_DynamicLibrary.sln /p:Configuration=Release /p:Platform=%PLATFORM% /m ^
   "/p:ArtifactDir=%CD%\artifacts\windows-%ARCH%" ^
   "/p:RELEASE_VERSION_TAG=%RELEASE_VERSION_TAG%" ^
   "/p:RELEASE_COMMIT_HASH=%RELEASE_COMMIT_HASH%"
