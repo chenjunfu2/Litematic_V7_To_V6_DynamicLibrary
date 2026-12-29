@@ -937,3 +937,30 @@ catch (...)
 {
 	ThrowJavaException("java/lang/RuntimeException", "Unknown native C++ exception occurred", nullptr);
 }
+
+//内部函数
+static inline jstring ToJString(JNIEnv *env, std::string_view value)
+{
+	return env->NewStringUTF(value.data());
+}
+
+//版本号接口
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_shun_litematica_extra_SchematicNativeReader_nativeGetToolVersion(JNIEnv * env, [[maybe_unused]] jclass clazz)
+{
+	return ToJString(env, GetToolVersion());
+}
+
+//提交哈希接口
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_shun_litematica_extra_SchematicNativeReader_nativeGetToolCommitHash(JNIEnv * env, [[maybe_unused]] jclass clazz)
+{
+	return ToJString(env, GetToolCommitHash());
+}
+
+//版本号+提交哈希格式化信息接口
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_shun_litematica_extra_SchematicNativeReader_nativeGetToolVersionInfo(JNIEnv * env, [[maybe_unused]] jclass clazz)
+{
+	return ToJString(env, GetToolVersionInfo());
+}
