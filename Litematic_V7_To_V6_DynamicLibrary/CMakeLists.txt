@@ -55,4 +55,4 @@ target_link_libraries(${PROJECT_NAME}
         ${JAVA_JVM_LIBRARY}
 )
 
-install(TARGETS Litematic_V7_To_V6 RUNTIME DESTINATION .)
+install(TARGETS Litematic_V7_To_V6_DynamicLibrary RUNTIME DESTINATION .)
