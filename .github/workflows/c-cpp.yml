@@ -291,7 +291,7 @@ jobs:
          name: nightly
          body: |
            Nightly build synced from release `${{ github.ref_name }}` at commit `${{ github.sha }}`.
-         prerelease: false
+         prerelease: true
          make_latest: 'false'
          overwrite_files: true
          fail_on_unmatched_files: true
