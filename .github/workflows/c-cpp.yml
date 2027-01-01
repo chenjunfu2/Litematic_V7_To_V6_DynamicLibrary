@@ -283,16 +283,21 @@ jobs:
            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/nightly" -f sha="$SHA" >/dev/null
          fi
 
-     - name: Delete old nightly release and tag
+     - name: Clear nightly release assets
        env:
          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
          GH_REPO: ${{ github.repository }}
        run: |
          set -euo pipefail
          if gh release view nightly >/dev/null 2>&1; then
-           gh release delete nightly --yes --cleanup-tag=false
+           gh release view nightly --json assets --jq '.assets[].name' \
+             | while IFS= read -r asset; do
+                 [ -n "$asset" ] || continue
+                 echo "Removing asset: $asset"
+                 gh release delete-asset nightly "$asset" --yes
+               done
          else
-           echo "nightly release does not exist, skip delete"
+           echo "nightly release does not exist, skip clearing assets"
          fi
 
      - name: Upload nightly release
